@@ -73,7 +73,7 @@ input, select { min-width: 0; height: 28px; font-size: 12px; background: var(--c
 select { max-width: 140px; }
 .result-line { margin: 5px 0 3px; font-size: 12px; }
 .scroll { overflow-x: auto; }
-.tape { max-height: 509px; overflow-y: auto; }
+.tape { max-height: 522px; overflow-y: auto; }
 .tape thead { position: sticky; top: 0; z-index: 1; }
 #results > .fine:first-of-type { margin: 0 0 5px; }
 .screen .proof-top, .screen .proof, .screen .evidence-foot, .screen .ledger { display: none; }
@@ -81,7 +81,7 @@ select { max-width: 140px; }
 .screen-grid .card { padding-block: 5px; }
 .divider { margin-top: 14px; }
 .rankings { background: var(--card); font-size: clamp(11px, 1vw, 14px); white-space: nowrap; }
-.rankings th, .rankings td { padding: 4px 6px; }
+.rankings :is(th, td) { padding: 4px 6px; }
 .rankings tbody tr:nth-child(even) { background: #f7f3ed; }
 .rankings small, .source-list small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
 .rankings small.proof-note { max-width: clamp(144px, 34vw - 195px, 294px); overflow: hidden; text-overflow: ellipsis; color: #663360; }
@@ -100,18 +100,19 @@ select { max-width: 140px; }
 .detail-metrics { grid-template-columns: .84fr .85fr .9fr 1.25fr 1fr; }
 .factor-grid, .detail-grid { display: grid; gap: 7px; margin-top: 7px; }
 .factor-grid { grid-template-columns: 1fr 1fr; }
-.detail-grid { grid-template-columns: 1.27fr 1fr; align-items: start; }
+.detail-grid { grid-template-columns: 1.27fr 1fr; }
+.detail-grid :is(th, td) { padding-block: 8px; }
 .detail-grid .card + .card { margin-top: 7px; }
 .card table, .route { margin-top: 5px; }
 .steps td { white-space: nowrap; }
-.steps th { padding-block: 10px; }
+.steps th { padding-block: 13px; }
 .steps small { display: block; color: var(--muted); font-weight: 450; }
 .net-formula b, .net-formula strong { font: 700 21px Georgia, serif; }
-.sensitivity td, .sensitivity th { border: 2px solid var(--card); background: #f2ede5; }
+.sensitivity :is(td, th) { border: 2px solid var(--card); background: #f2ede5; }
 .chosen { outline: 2px solid var(--green); outline-offset: -3px; font-weight: 750; }
 @media (max-width: 1060px) {
   .proof-card, .metric { padding-inline: 6px; }
-  .rankings th, .rankings td, .trials th, .trials td { padding-inline: 4px; }
+  :is(.rankings, .trials) :is(th, td) { padding-inline: 4px; }
   .rankings td { padding-inline: 2px; }
   .rankings thead th, .rankings small { font-size: 10px; }
   .rankings small { max-width: 154px; overflow: hidden; text-overflow: ellipsis; }
