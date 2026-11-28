@@ -16,14 +16,13 @@
   const cents = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = n => '$' + dollars.format(Math.round(n));
   const cash = n => '$' + cents.format(Math.abs(n));
-  const change = n => (n < 0 ? '−' : '+') + cash(n);
+  const change = n => (n < 0 ? '−' : n > 0 ? '+' : '') + cash(n);
   const color = n => n < 0 ? 'loss' : 'gain';
   const pct = (n, digits = 1) => (n * 100).toFixed(digits) + '%';
   const signed = n => (n > 0 ? '+' : '') + n.toFixed(2);
   const compact = n => {
-    const magnitude = Math.abs(n);
-    const unit = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']].find(([cut]) => magnitude >= cut);
-    return unit ? '$' + (n / unit[0]).toFixed(magnitude / unit[0] >= 100 ? 1 : 2) + unit[1] : money(n);
+    const [unit, suffix] = n >= 1e9 ? [1e9, 'B'] : n >= 1e6 ? [1e6, 'M'] : [1e3, 'K'];
+    return n < 1000 ? money(n) : '$' + (n / unit).toFixed(n >= 100 * unit ? 1 : 2) + suffix;
   };
   const time = days => days === null ? '—' : days < 365 ? days + 'd' : (days / A.YEAR).toFixed(1) + 'y';
   const tag = text => `<code>${text}()</code>`;
@@ -57,7 +56,7 @@
     growth: ['7d TVL', r => r.p.change_7d ?? -Infinity], age: ['No token¹', r => r.p.days ?? -Infinity],
     odds: ['24m odds', r => r.value.odds.forward], launch: ['Launch cap', r => r.value.launch],
     mark: ['Implied value', r => r.implied], band: ['P25–P75', r => r.value.bands[1]],
-    net: ['Verdict / net', r => r.plan.net], hourly: ['Net / hr', r => r.plan.hourly],
+    net: ['Verdict / P25 net', r => r.plan.lowNet], hourly: ['EV / hr', r => r.plan.hourly],
   };
   const scenarioRows = () => rows.map(row => ({ ...row, plan: A.farmPlan(row.p, row.value, settings) }));
 
@@ -68,7 +67,7 @@
   function topBar() {
     const tab = (key, label) => `<button data-view="${key}" aria-pressed="${state.view === key}">${label}</button>`;
     return `<header class="mast"><b class="identity">▥ &nbsp; FORWARD WINDOW V5</b>
-      <nav>${tab('radar', 'Radar')}${tab('trades', 'Token trades · ' + (ledger.Priced.length + ledger.Unpriced.length))}</nav>
+      <nav>${tab('radar', 'Radar')}${tab('screen', 'Route screen')}${tab('trades', 'Token trades · ' + (ledger.Priced.length + ledger.Unpriced.length))}</nav>
       <span class="stamp">DEFILLAMA · SEALED ${esc(snapshot.as_of)}</span></header>`;
   }
 
@@ -77,14 +76,14 @@
     const loss = (label, run, kind, i, base) => metric(label, score(kind, run.scores[i]), 'vs ' + score(kind, run.baseline[i])
       + ' ' + base + ' · ↓' + pct(1 - run.scores[i] / run.baseline[i], 0));
     const terms = (kind, label) => coefficient(coefficients[kind].find(c => c.name.endsWith(label)));
-    return `<section><div class="intro"><h1>Pre-token radar</h1><p>No token on record · Implied value in USD</p></div>
+    return `<section><div class="intro"><h1>${state.view === 'screen' ? 'Route screening' : 'Pre-token radar'}</h1><p>No token on record · USD</p></div>
       <div class="metrics">
         ${metric('Watchlist covered', watched + ' / ' + snapshot.watchlist.length, rows.length + ' ranked protocols', 'dark')}
         ${loss('Walk-forward cap miss', cap, 'cap', 1, 'flat')}
         ${loss('Leave-one-out cap miss', cap, 'cap', 0, 'flat')}
         ${metric('Held-out cap band hits', audit.rates.map(n => pct(n, 0)).join(' / '), '50% / 80% nominal')}
         ${loss('Walk-forward Brier', odds, 'odds', 1, 'pooled')}
-        ${metric('Worth farming', farms + ' / ' + rows.length, 'P25 net > $0 · net ≥ $' + A.HOURLY_BAR + '/h', 'tint')}
+        ${metric('Worth farming', farms + ' / ' + rows.length, 'Current scenario', 'tint')}
       </div>
       <div class="formula"><span>Implied value</span><i>=</i><b>Launch cap <small>from traded comps</small></b><i>×</i>
         <b>Token odds <small>from peers’ listing record</small></b><div>${tag('impliedValue')} ${tag('tokenOdds')}</div></div>
@@ -96,7 +95,7 @@
         ${calibration()}
       </div>
       <div class="evidence-foot">
-        <p><b>Growth and age inform token odds.</b> Both missed the cap rule. They help identify which peers record a token.</p>
+        <p><b>Growth and age inform token odds.</b> Both missed the cap rule.</p>
         <p><b>Bootstrap ± s.e.</b> TVL elasticity ${terms('cap', 'elasticity')} · vault cap ${terms('cap', 'Vaults')} · vault logit ${terms('odds', 'Vaults')} · 7d logit ${terms('odds', '7d growth')} · ${A.BOOTSTRAPS} draws</p>
       </div>
     </section>`;
@@ -122,7 +121,7 @@
       <div class="coverage"><span>Cap band</span><span>Stated</span><span>Hit rate</span>
         ${['P25–P75', 'P10–P90'].map((name, i) => `<b>${name}</b><span>${[50, 80][i]}%</span><strong>${pct(audit.rates[i])} <small>(${audit.hits[i]}/${audit.count})</small></strong>`).join('')}</div>
       ${table(['Listing age', 'Peers', 'Token on record'], ages, 'trials')}
-      ${fine('Tests use current caps and status. Issuance dates and launch caps are unobserved.')}</section>`;
+      ${fine('Holdouts use snapshot caps and status. Launch caps and dates are unobserved.')}</section>`;
   }
 
   function ledgerStrip() {
@@ -180,11 +179,11 @@
     const results = `${visible.length} of ${data.length} rows · ${esc(active.join(' / ') || 'Watchlist + Early')}`;
     document.querySelector('#results').innerHTML = `<div class="result-line"><p><strong>${results}</strong> · ${sortLabel} ${state.direction === 1 ? '↑' : '↓'}</p>
       <div><button data-farm aria-pressed="${state.verdict === 'FARM'}">Farm these first <b>${farms}</b></button><button data-reset>Clear filters</button></div></div>
+      ${fine('<b>FARM</b> P25 > $0 and EV/h ≥ $' + A.HOURLY_BAR + ' · <b>MARGINAL</b> EV > $0 and either hurdle missed · <b>SKIP</b> EV ≤ $0')}
       <div class="scroll tape" tabindex="0" aria-label="Rankings"><table class="rankings">
         <thead><tr>${Object.entries(columns).map(([key, [label]]) => sortHead(key, label)).join('')}</tr></thead>
         <tbody>${visible.map(rankRow).join('')}</tbody></table></div>
-      <p class="fine">${visible.length ? '¹ Time since first tracked. Net assumes drop eligibility.' : 'No matches.'} ${esc(visible[0]?.plan.route.blocked)}</p>
-      ${state.verdict === 'FARM' ? farmQueue(visible) : ''}`;
+      ${fine('EV = expected net. P25 = lower quartile of EV. Unverified routes credit $0. ¹ Time since first tracked.')}`;
   }
 
   function rankRow({ p, rank, value, plan, implied }) {
@@ -195,24 +194,15 @@
       <td>${compact(p.tvl_usd)}</td><td class="${p.change_7d === null ? '' : color(p.change_7d)}">${growth}</td>
       ${cells([time(p.days), pct(value.odds.forward), compact(value.launch)])}
       <td class="value">${compact(implied)}</td><td class="band">${rowRange(value)}</td>
-      <td><div class="verdict-cell">${pill(plan)} <span class="${color(plan.net)}">${change(plan.net)}</span></div></td>
-      <td class="${color(plan.hourly)}">${change(plan.hourly)}</td></tr>`;
-  }
-
-  function farmQueue(farms) {
-    if (!farms.length) return '';
-    return `<section class="queue">${heading('First farm checks', 'farmPlan')}
-      <div>${farms.slice(0, 3).map(({ p, rank, plan }) => `<article><span class="eyebrow">RANK #${rank} · ${esc(plan.route.chain)}</span>
-      ${protocol(p)}
-      <b>${esc(plan.route.venue)}</b><p>${esc(plan.steps[0].action)}</p><p>${esc(plan.steps[6].action)}</p>
-      <small>${cash(plan.cost)} · ${plan.minutes} min · P25 net <b class="gain">${change(plan.lowNet)}</b> · breaks even at ${pct(plan.breakDrop)} drop</small>
-      ${sensitivity(plan)}</article>`).join('')}</div></section>`;
+      <td><div class="verdict-cell">${pill(plan)} <b class="${color(plan.lowNet)}">${change(plan.lowNet)}</b></div>
+        <small>${esc(plan.reason)}</small></td>
+      <td class="${color(plan.hourly)}">${change(plan.hourly)}<small>${change(plan.net)} EV net</small></td></tr>`;
   }
 
   function radarPage() {
     const data = scenarioRows();
     app.innerHTML = topBar() + evidence(data.filter(r => r.plan.verdict === 'FARM').length) + ledgerStrip()
-      + `<section class="board-section"><h2>Implied-value ranking</h2>
+      + `<section class="board-section"><h2>${state.view === 'screen' ? 'Filtered protocols' : 'Implied-value ranking'}</h2>
         ${controls()}<div id="results"></div></section>`;
     tapeBody(data);
   }
@@ -252,18 +242,21 @@
     const foot = `<tfoot><tr><th colspan="2">Total · ${plan.days} days held</th>${cells([
       plan.minutes + 'm', cash(plan.cost), cash(running / 100) + ' ✓'
     ])}</tr></tfoot>`;
-    return card('Timed route', 'farmPlan', `<p class="route">${[venue, chain, asset + ' + ' + plan.gas + ' gas'].map(esc).join(' · ')}</p>`
+    return card('Timed route budget', 'farmPlan', `<p class="route">${[venue, chain, asset + ' + ' + plan.gas + ' gas'].map(esc).join(' · ')}</p>`
       + fine(esc(source || 'Confirm the route in official docs.')) + table(['When', 'Action', 'Active', 'Cost', 'Running'], body, 'steps', foot));
   }
 
   function economics(plan) {
-    return card('Net after fees', 'farmVerdict', `<div class="net-formula"><b>${cash(plan.gross)}</b> gross − <b>${cash(plan.cost)}</b> cost =
+    const basis = plan.eligible ? 'Gross = implied value × ' + pct(settings.drop, 0) + ' assumed drop × deposit share of '
+      + compact(plan.eligible) + ' supplied × ' + pct(plan.weight, 0) + ' hold weight. ' + plan.route.poolSource + '.'
+      : 'Zero reward credited while a payout route or a sizing reference is unverified.';
+    return card('Expected net after costs', 'farmVerdict', `<div class="net-formula"><b>${cash(plan.gross)}</b> gross − <b>${cash(plan.cost)}</b> cost =
       <strong class="${color(plan.net)}">${change(plan.net)}</strong></div>
-      <p class="fine">Gross = implied value × ${pct(settings.drop, 0)} drop × deposit share of ${compact(plan.eligible)} eligible TVL (${pct(A.ELIGIBLE_TVL, 0)} of TVL) × ${pct(plan.weight, 0)} hold weight.</p>
-      <p class="fine">Costs = ${cash(plan.gasCost)} network + ${cash(plan.execution)} execution + ${cash(plan.carry)} carry. Yield and principal moves excluded.</p>
-      <div class="net-pair"><div><span>P25 / P75 net</span><b class="${color(plan.lowNet)}">${change(plan.lowNet)} / ${change(plan.highNet)}</b></div>
-        <div><span>Net / active hour</span><b class="${color(plan.hourly)}">${change(plan.hourly)}</b></div></div>
-      <p class="fine"><b>${esc(plan.reason)}</b> Zero drop ${change(-plan.cost)} · P25 break-even drop ${pct(plan.breakDrop)}.</p>`);
+      ${fine(basis)}
+      ${fine([cash(plan.gasCost) + ' network', cash(plan.execution) + ' execution', cash(plan.carry) + ' carry'].join(' + '))}
+      <p class="fine"><b>P25 expected net ${change(plan.lowNet)} · EV/h ${change(plan.hourly)}</b></p>
+      ${fine('P25 varies cap and odds. Allocation and reserve are held fixed. Zero drop ' + change(-plan.cost)
+        + (plan.breakDrop === null ? '' : ' · P25 break-even drop ' + pct(plan.breakDrop)) + '. ' + esc(plan.reason) + '.')}`);
   }
 
   function sensitivity(plan) {
@@ -273,7 +266,7 @@
           const net = plan.netAt(n, d);
           return `<td class="${color(net)} ${n === settings.ticket && d === settings.drop ? 'chosen' : ''}">${change(net)}</td>`;
         }).join('')}</tr>`);
-    return card('Deposit × drop share', '', fine('Point net · ' + plan.days + '-day hold')
+    return card('Deposit × drop share', '', fine('Expected net · ' + plan.days + '-day hold')
       + table(['Deposit', ...allocations.map(n => pct(n, 0))], body, 'sensitivity'));
   }
 
@@ -291,6 +284,18 @@
     return card('Chain fees · USD per transaction', 'chainCost', table(['Network', 'Gas', 'Approve', 'Deposit', 'Exit'], fees));
   }
 
+  function drivers(p, value) {
+    const cases = [['Snapshot', p], ['TVL +25%', { ...p, tvl_usd: p.tvl_usd * 1.25 }],
+      ['7d growth +5 pp', { ...p, change_7d: (p.change_7d ?? 0) + 5 }],
+      ['Listed one year longer', { ...p, days: (p.days ?? A.YEAR) + A.YEAR }]];
+    const body = cases.map(([name, scenario]) => {
+      const v = scenario === p ? value : A.impliedValue(scenario, model, false);
+      return tr([name, compact(v.launch), pct(v.odds.forward), compact(v.point)]);
+    });
+    return card('What moves implied value', 'impliedValue', fine('One input changes at a time, holding the fit fixed.')
+      + table(['Scenario', 'Launch cap', '24m odds', 'Implied value'], body));
+  }
+
   function detailPage() {
     const row = rows.find(r => r.p.slug === state.selected);
     const { p, value, implied, rank } = row;
@@ -304,9 +309,9 @@
         ${metric('24m token odds', pct(value.odds.forward), 'Conditional on no record now')}
         ${metric('Implied value', compact(implied), money(implied) + ' · cap × odds', 'dark')}
         ${metric('P25–P75 implied value', rowRange(value), 'P10–P90 ' + compact(value.bands[0]) + '–' + compact(value.bands[3]))}
-        ${metric('P25 net after costs', change(plan.lowNet), plan.minutes + ' hands-on min · ' + plan.days + ' days', 'tint')}
+        ${metric('P25 expected net', change(plan.lowNet), plan.minutes + ' hands-on min · ' + plan.days + ' days', 'tint')}
       </div>${factorTable(row)}
-      <div class="detail-grid">${stepTable(plan)}<div>${economics(plan)}${sensitivity(plan)}${peersFor(p)}${feeTable(plan.route.chain)}</div></div>`;
+      <div class="detail-grid"><div>${stepTable(plan)}${drivers(p, value)}</div><div>${economics(plan)}${sensitivity(plan)}${peersFor(p)}${feeTable(plan.route.chain)}</div></div>`;
   }
 
   function tradesPage() {
@@ -317,7 +322,12 @@
       <div class="scroll">${table(['Protocol', 'Category', 'TVL', 'Token record', 'Observed cap'], trades, 'rankings trades')}</div>`;
   }
 
-  const render = () => state.selected ? detailPage() : state.view === 'trades' ? tradesPage() : radarPage();
+  function render() {
+    app.classList.toggle('screen', state.view === 'screen' && !state.selected);
+    if (state.selected) detailPage();
+    else if (state.view === 'trades') tradesPage();
+    else radarPage();
+  }
 
   function click(event) {
     const button = event.target.closest('button');
@@ -331,7 +341,10 @@
     } else if ('back' in data || data.view) {
       const previous = state.selected;
       state.selected = '';
-      if (data.view) state.view = data.view;
+      if (data.view && data.view !== state.view) {
+        Object.assign(state, initial, { view: data.view });
+        if (state.view === 'screen') Object.assign(state, { cohort: 'Watchlist', verdict: 'SKIP', sort: 'net', direction: -1 });
+      }
       render();
       if (previous && 'back' in data) app.querySelector(`[data-detail="${CSS.escape(previous)}"]`)?.focus();
       else window.scrollTo(0, 0);

@@ -2,10 +2,10 @@
   'use strict';
 
   const radar = typeof module !== 'undefined' && module.exports ? require('./model.js') : root.Radar;
-  const DEFAULTS = { ticket: 5000, drop: 0.08, weeks: 12 };
+  const DEFAULTS = { ticket: 5000, drop: 0.04, weeks: 12 };
   const COST_OF_CAPITAL = 0.04;
-  const ELIGIBLE_TVL = 0.06;
   const HOURLY_BAR = 25;
+  const round = usd => Math.round(usd * 100) / 100;
   // USD cents: fund, approve, deposit, withdraw, revoke.
   const CHAINS = {
     Ethereum: ['ETH', 160, 240, 410, 480, 200],
@@ -35,13 +35,14 @@
   const ROUTES = {
     tydro: {
       chain: 'Ink', asset: 'USDC', venue: 'Tydro Markets · USDC reserve', source: 'forum.tydro.com/t/tydroinkpoints-incentives-renewals/21',
+      pool: 64.1e6, poolSource: 'Tydro Forum · Risk Stewards 2026-11-16',
       mode: 'lend', check: 'Check Ink USDC cap headroom, available liquidity and the current USDC Supply campaign.',
       monitor: 'Check TydroInkPoints and USDC utilization. Exit at 90%, on bad debt or if the supply campaign lapses.',
       exit: 'Use Withdraw in the USDC reserve. Reconcile USDC and record final TydroInkPoints.',
     },
     curvance: {
       chain: 'Monad', asset: 'USDC', venue: 'Curvance Markets · wsrUSD / USDC', source: 'app.curvance.com/market',
-      mode: 'lend', monitor: 'Watch the wsrUSD oracle and isolated reserve. Exit on stale pricing or 90% USDC utilization.',
+      mode: 'lend', gate: 'Bytes payout unpriced', monitor: 'Watch the wsrUSD oracle and isolated reserve. Exit on stale pricing or 90% USDC utilization.',
     },
     'steakhouse-financial': {
       chain: 'Base', asset: 'USDC', venue: 'Morpho · Steakhouse High Yield Instant', source: 'app.steakhouse.financial/earn/8453/0xbeeff7ae5e00aae3db302e4b0d8c883810a58100',
@@ -49,21 +50,21 @@
     },
     axis: {
       chain: 'Ethereum', asset: 'USDT', venue: 'Curve · Axis USDx / USDT', source: 'axis.to/insights/Whats-Next-for-USDx-and-Coordinates',
-      mode: 'swap', gate: 'Verify Coordinates duration. Primary mint is gated.',
+      mode: 'swap', gate: 'Coordinates payout unpriced',
       monitor: 'Watch the USDx peg and Coordinates. Exit over 0.5% slippage or if eligibility ends.',
     },
     'tori-finance': {
       chain: 'Ethereum', asset: 'trUSD', venue: 'Curve · Tori strUSD / trUSD', source: 'curve.finance/dex/ethereum/pools/',
-      mode: 'swap', gate: 'Verify the conversion from trUSD back to funding assets.',
+      mode: 'swap', gate: 'Funding-asset exit unverified',
     },
     onre: {
       chain: 'Solana', asset: 'USDC', venue: 'OnRe · ONyc mint and redemption', source: 'docs.onre.finance/technical-resources/frequently-asked-questions',
-      mode: 'mint', gate: 'Check ONyc redemption eligibility, windows and liquidity.',
+      mode: 'mint', gate: 'ONyc redemption gated',
       monitor: 'Track ONyc NAV and the next redemption window.',
     },
     usdd: {
       chain: 'Tron', asset: 'USDT', venue: 'USDD · Peg Stability Module', source: 'docs.usdd.io/user-guide/psm-peg-stability-module',
-      mode: 'mint', blocked: 'USDD already circulates. Independent launch reward eligibility is unverified.',
+      mode: 'mint', gate: 'USDD already circulates',
       check: 'Quote both directions on Tron’s USDT PSM. Check USDT cash on hand.',
       exit: 'Convert USDD to USDT only if the PSM reserve covers the exit.',
     }
@@ -91,16 +92,12 @@
       : /dexs|liquidity manager/i.test(p.category) ? 'swap'
       : /rwa|stablecoin|^cdp/i.test(p.category) ? 'mint' : 'inspect';
     const asset = /lend|vault|mint/.test(mode) ? 'candidate USDC' : 'published quote asset';
-    return { chain, asset, venue: p.name + ' on ' + chain, mode, gate: 'Confirm asset, venue and exit before funding.' };
+    return { chain, asset, venue: p.name + ' on ' + chain, mode };
   }
 
-  function farmVerdict(net, lowNet, hourly, route) {
-    if (route.blocked) return { verdict: 'SKIP', reason: route.blocked };
-    if (net <= 0) return { verdict: 'SKIP', reason: 'Costs exceed the modeled drop.' };
-    if (route.gate) return { verdict: 'MARGINAL', reason: route.gate };
-    if (lowNet <= 0) return { verdict: 'MARGINAL', reason: 'P25 net is below break-even.' };
-    if (hourly < HOURLY_BAR) return { verdict: 'MARGINAL', reason: 'Net per hour is below $' + HOURLY_BAR + '.' };
-    return { verdict: 'FARM', reason: 'P25 > $0 and net ≥ $' + HOURLY_BAR + '/h.' };
+  function farmVerdict(net, lowNet, hourly) {
+    if (net <= 0) return 'SKIP';
+    return lowNet > 0 && hourly >= HOURLY_BAR ? 'FARM' : 'MARGINAL';
   }
 
   function farmPlan(p, value, settings = DEFAULTS) {
@@ -118,15 +115,15 @@
     const fixed = funding + 2 * (approval + deposit + withdraw) + revoke;
     const friction = amount => 2 * (swap(amount) + swap(pilot(amount)));
     const costAt = amount => (fixed + friction(amount) + carry(amount)) / 100;
-    const eligible = p.tvl_usd * ELIGIBLE_TVL;
+    const eligible = route.pool || 0;
     const weight = Math.min(1, days / 84);
-    const grossAt = (amount, allocation, mark = value.point) => mark * allocation * weight * amount / (eligible + amount);
-    const netAt = (amount, allocation, mark = value.point) => grossAt(amount, allocation, mark) - costAt(amount);
+    const grossAt = (amount, allocation, mark = value.point) =>
+      eligible ? mark * allocation * weight * amount / (eligible + amount) : 0;
+    const netAt = (amount, allocation, mark) => round(round(grossAt(amount, allocation, mark)) - costAt(amount));
     const cost = costAt(ticket);
-    const gross = grossAt(ticket, drop);
+    const gross = round(grossAt(ticket, drop));
     const net = netAt(ticket, drop);
     const lowNet = netAt(ticket, drop, value.bands[1]);
-    const highNet = netAt(ticket, drop, value.bands[2]);
     const exitAt = 'Day ' + days;
     const steps = [
       ['Day 0', 'Check access & exit', route.check || check, 8, 0],
@@ -142,12 +139,14 @@
     ].map(([when, title, action, minutes, cents]) => ({ when, title, action, minutes, cents }));
     const minutes = steps.reduce((total, step) => total + step.minutes, 0);
     const ledger = steps.reduce((total, step) => total + step.cents, 0);
-    const hourly = net * 60 / minutes;
-    const classification = farmVerdict(net, lowNet, hourly, route);
+    const hourly = round(net * 60 / minutes);
+    const verdict = farmVerdict(net, lowNet, hourly);
+    const reason = verdict === 'SKIP' ? eligible ? 'Costs meet or exceed payout' : route.gate || 'Reward route unverified'
+      : lowNet <= 0 ? 'P25 at or below break-even' : hourly < HOURLY_BAR ? 'Below hourly hurdle' : 'Passes both hurdles';
     if (ledger !== Math.round(cost * 100)) throw new Error('Step cost mismatch for ' + p.slug);
-    return { ...classification, route, gas, steps, days, weight, minutes, cost, gasCost: fixed / 100,
-      execution: friction(ticket) / 100, carry: carry(ticket) / 100, gross, net, lowNet, highNet, hourly, eligible,
-      breakDrop: cost / grossAt(ticket, 1, value.bands[1]), netAt };
+    return { verdict, reason, route, gas, steps, days, weight, minutes, cost, gasCost: fixed / 100,
+      execution: friction(ticket) / 100, carry: carry(ticket) / 100, gross, net, lowNet, hourly, eligible,
+      breakDrop: eligible ? cost / grossAt(ticket, 1, value.bands[1]) : null, netAt };
   }
 
   function buildRadar(snapshot) {
@@ -166,7 +165,7 @@
         slug: p.slug, name: p.name, rank: row.rank, cohort: p.bucket,
         implied_value_usd: row.implied, token_status: 'no token recorded',
         farm_steps: plan.steps.map((step, i) => step.when + ' · ' + step.title + '. '
-          + (!i && plan.verdict !== 'FARM' ? plan.reason + ' The budget is conditional. ' : '') + step.action
+          + (!i ? plan.verdict + ' · ' + plan.reason + '. ' : '') + step.action
           + ' Budget ' + cash(step.cents) + ' · ' + step.minutes + ' min active.'),
       };
     }) };
@@ -188,7 +187,7 @@
     };
   }
 
-  Object.assign(radar, { DEFAULTS, ELIGIBLE_TVL, HOURLY_BAR, chainCost,
+  Object.assign(radar, { DEFAULTS, HOURLY_BAR, chainCost,
     farmPlan, farmVerdict, buildRadar, boardFacts });
   if (typeof module !== 'undefined' && module.exports) module.exports = radar;
 })(globalThis);

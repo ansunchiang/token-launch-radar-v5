@@ -347,10 +347,11 @@
     return { comps, peers, cap, odds, capFit, oddsFit, draws, coefficients, audit: rangeAudit(comps) };
   }
 
-  function impliedValue(p, model) {
+  function impliedValue(p, model, withBands = true) {
     const launch = Math.exp(capLog(p, model.capFit));
     const odds = tokenOdds(p, model.oddsFit);
     const point = launch * odds.forward;
+    if (!withBands) return { launch, odds, point };
     const draws = sorted(model.draws.map(draw =>
       Math.exp(capLog(p, draw.cap) + draw.error) * tokenOdds(p, draw.odds).forward));
     return { launch, odds, point, bands: BANDS.map(q => quantile(draws, q)) };

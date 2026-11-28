@@ -35,7 +35,7 @@ button[aria-pressed="true"], .dark, .integrity, .rankings thead th { background:
 .intro { padding: 13px 0 12px; align-items: end; }
 .intro > p { text-align: right; font-size: 13px; color: var(--muted); }
 .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-.metric, .card, .proof-card, .queue article { border: 1px solid var(--line); padding: 8px 10px; background: var(--card); min-width: 0; }
+.metric, .card, .proof-card { border: 1px solid var(--line); padding: 8px 10px; background: var(--card); min-width: 0; }
 .metric { border-top: 3px solid #a68d9e; }
 .metric > span, .route { display: block; font-weight: 730; font-size: 13px; }
 .metric strong { display: block; font: 600 clamp(22px, 2.48vw, 36px)/1.13 Georgia, serif; letter-spacing: -.04em; margin: 2px 0; }
@@ -61,9 +61,8 @@ thead th { font-size: 11px; background: #eee9df; color: var(--muted); }
 .trials td:last-child { font-family: inherit; white-space: nowrap; }
 .kept, .steps tfoot { color: var(--green); background: #e6f0e4; font-weight: 730; }
 .fine { margin-top: 5px; }
-.coverage { display: grid; grid-template-columns: 1fr .6fr 1.2fr; gap: 2px; }
+.coverage { display: grid; grid-template-columns: 1fr .6fr 1.2fr; gap: 2px; margin-bottom: 4px; }
 .coverage strong { font-size: 14px; }
-.coverage { margin-bottom: 4px; }
 .evidence-foot { padding: 6px 0; color: var(--muted); }
 .evidence-foot b { color: var(--ink); }
 .ledger, .integrity { display: flex; gap: 4px 13px; flex-wrap: wrap; align-items: center; padding: 5px 8px; }
@@ -82,6 +81,9 @@ select { max-width: 140px; }
 .scroll { overflow-x: auto; }
 .tape { max-height: 509px; overflow-y: auto; }
 .tape thead { position: sticky; top: 0; z-index: 1; }
+#results > .fine:first-of-type { margin: 0 0 5px; }
+.screen .proof-top, .screen .proof, .screen .evidence-foot, .screen .ledger { display: none; }
+.screen .tape { max-height: 906px; }
 .rankings { background: var(--card); font-size: clamp(11px, 1vw, 14px); white-space: nowrap; }
 .rankings th, .rankings td { padding: 4px 6px; }
 .rankings tbody tr:nth-child(even) { background: #f7f3ed; }
@@ -96,13 +98,9 @@ select { max-width: 140px; }
 .gain { color: var(--green); }
 .loss { color: var(--red); }
 .verdict-cell { display: flex; gap: 5px; align-items: center; }
-.queue { margin-top: 12px; }
-.queue > div:last-child { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 7px; margin-top: 5px; }
-.queue article > * { display: block; margin-bottom: 4px; }
-.queue p { font-size: 12px; color: var(--muted); }
 .detail-top { align-items: end; margin: 10px 0; }
 .detail-top h1 { margin: 5px 0; }
-.detail-top .pill { vertical-align: middle; padding: 5px; letter-spacing: 0; }
+.detail-top .pill { vertical-align: middle; letter-spacing: 0; }
 .detail-top p { font-size: 13px; color: var(--muted); }
 .detail-metrics { grid-template-columns: .84fr .85fr .9fr 1.25fr 1fr; }
 .factor-grid, .detail-grid { display: grid; gap: 7px; margin-top: 7px; }
@@ -115,9 +113,6 @@ select { max-width: 140px; }
 .steps small { display: block; color: var(--muted); font-size: 12px; font-weight: 460; }
 .net-formula { margin-top: 4px; }
 .net-formula b, .net-formula strong { font: 700 21px Georgia, serif; }
-.net-pair { display: flex; gap: 8px; margin-top: 5px; }
-.net-pair div { flex: 1; background: var(--paper); padding: 4px 6px; }
-.net-pair span { display: block; color: var(--muted); font-size: 11px; }
 .sensitivity td, .sensitivity th { border: 2px solid var(--card); background: #f2ede5; }
 .sensitivity .loss { background: #f5e8df; }
 .chosen { outline: 2px solid var(--green); outline-offset: -3px; font-weight: 750; }
@@ -125,8 +120,8 @@ select { max-width: 140px; }
   .proof-card, .metric { padding-inline: 6px; }
   .rankings th, .rankings td, .trials th, .trials td { padding-inline: 4px; }
   .rankings thead th, .rankings small { font-size: 10px; }
-  .rankings small { max-width: 182px; overflow: hidden; text-overflow: ellipsis; }
-  .rankings td { padding-inline: 3px; }
+  .rankings small { max-width: 154px; overflow: hidden; text-overflow: ellipsis; }
+  .rankings td { padding-inline: 2px; }
 }
 @media (max-width: 750px) {
   .mast, .toolbar { flex-wrap: wrap; }

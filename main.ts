@@ -40,7 +40,7 @@ const input = resolve(option('input', '/input/snapshot.json'));
 const inputFile = input.endsWith('.json') ? input : join(input, 'snapshot.json');
 const out = resolve(option('output', process.env.MAKEFUN_OUTPUT_DIR || '/output'));
 const snapshot = JSON.parse(readFileSync(inputFile, 'utf8'));
-const { board, ledger } = engine.buildRadar(snapshot);
+const { board, ledger, rows } = engine.buildRadar(snapshot);
 const expected = engine.boardFacts(board, ledger, snapshot);
 const { watched, accounted, rankOk } = expected;
 
@@ -61,4 +61,6 @@ const dossier = buildDossier(out, {
 });
 if (dossier.byteLength > 1_572_864) throw new Error('Dossier exceeds 1.5 MiB');
 writeFileSync(join(out, 'dossier.json'), dossier);
-console.log(`Forward Window v5 · ${board.rows.length} ranks · watchlist ${watched}/${snapshot.watchlist.length} · ledger ${accounted}/${snapshot.protocols.length} · ${dossier.byteLength} dossier bytes`);
+const groups = Object.groupBy(rows, row => row.plan.verdict);
+const mix = ['FARM', 'MARGINAL', 'SKIP'].map(verdict => `${groups[verdict]?.length ?? 0} ${verdict}`).join(' / ');
+console.log(`Forward Window v5 · ${board.rows.length} ranks · watchlist ${watched}/${snapshot.watchlist.length} · ledger ${accounted}/${snapshot.protocols.length} · ${mix} · ${dossier.byteLength} dossier bytes`);
