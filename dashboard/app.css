@@ -25,15 +25,12 @@ button { cursor: pointer; }
 .mast { min-height: 57px; border-bottom: 2px solid var(--ink); }
 .protocol, .rankings th button { padding: 0; border: 0; background: none; font-weight: 750; }
 .identity { letter-spacing: .08em; }
-.stamp, .eyebrow { font: 11px var(--mono); color: var(--muted); }
-.stamp { text-align: right; }
-.eyebrow { color: #734568; font-weight: 700; }
 nav button, .back, .result-line button {
   background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; font-size: 12px; font-weight: 680;
 }
 button[aria-pressed="true"], .dark, .integrity, .rankings thead th { background: var(--ink); color: var(--card); }
 .intro { padding: 13px 0 12px; align-items: end; }
-.intro > p { text-align: right; font-size: 13px; color: var(--muted); }
+.intro > p, .detail-top p { font-size: 13px; color: var(--muted); }
 .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .metric, .card, .proof-card { border: 1px solid var(--line); padding: 8px 10px; background: var(--card); min-width: 0; }
 .metric { border-top: 3px solid #a68d9e; }
@@ -52,7 +49,6 @@ code { background: #eee5ed; color: #663360; font: 11px var(--mono); padding: 2px
 .proof-top, .evidence-foot, .ledger, .coverage { font-size: 12px; }
 .proof-top { margin-bottom: 5px; }
 .proof { display: grid; grid-template-columns: 1fr 1fr .8fr; gap: 7px; }
-.panel-title { margin-bottom: 4px; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 3px 5px; border-bottom: 1px solid var(--line); text-align: left; }
 thead th { font-size: 11px; background: #eee9df; color: var(--muted); }
@@ -62,9 +58,7 @@ thead th { font-size: 11px; background: #eee9df; color: var(--muted); }
 .kept, .steps tfoot { color: var(--green); background: #e6f0e4; font-weight: 730; }
 .fine { margin-top: 5px; }
 .coverage { display: grid; grid-template-columns: 1fr .6fr 1.2fr; gap: 2px; margin-bottom: 4px; }
-.coverage strong { font-size: 14px; }
 .evidence-foot { padding: 6px 0; color: var(--muted); }
-.evidence-foot b { color: var(--ink); }
 .ledger, .integrity { display: flex; gap: 4px 13px; flex-wrap: wrap; align-items: center; padding: 5px 8px; }
 .ledger { background: #eae4da; }
 .integrity { font: 11px var(--mono); }
@@ -73,7 +67,7 @@ thead th { font-size: 11px; background: #eee9df; color: var(--muted); }
 .board-section > h2 { margin-bottom: 5px; }
 .toolbar, .scenario-fields { display: flex; gap: 6px; flex-wrap: wrap; align-items: end; }
 .scenario-fields { margin-left: auto; }
-.toolbar label, .scenario-fields label { display: grid; gap: 2px; }
+.toolbar label, .detail-top label { display: grid; gap: 2px; }
 .search { flex: 1; max-width: 235px; }
 input, select { min-width: 0; height: 28px; font-size: 12px; background: var(--card); border: 1px solid #c9c0b7; border-radius: 3px; padding: 0 6px; }
 select { max-width: 140px; }
@@ -83,11 +77,15 @@ select { max-width: 140px; }
 .tape thead { position: sticky; top: 0; z-index: 1; }
 #results > .fine:first-of-type { margin: 0 0 5px; }
 .screen .proof-top, .screen .proof, .screen .evidence-foot, .screen .ledger { display: none; }
-.screen .tape { max-height: 906px; }
+.screen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 7px 0; }
+.screen-grid .card { padding-block: 5px; }
+.divider { margin-top: 14px; }
 .rankings { background: var(--card); font-size: clamp(11px, 1vw, 14px); white-space: nowrap; }
 .rankings th, .rankings td { padding: 4px 6px; }
 .rankings tbody tr:nth-child(even) { background: #f7f3ed; }
-.rankings small { display: block; font-size: 10px; color: var(--muted); font-weight: 500; }
+.rankings small, .source-list small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+.rankings small.proof-note { max-width: clamp(144px, 34vw - 195px, 294px); overflow: hidden; text-overflow: ellipsis; color: #663360; }
+.source-list { margin-top: 6px; overflow-wrap: anywhere; }
 .rank { color: #734568; }
 .rank, .value { font-weight: 750; }
 .value { background: #eee4ef; }
@@ -99,9 +97,6 @@ select { max-width: 140px; }
 .loss { color: var(--red); }
 .verdict-cell { display: flex; gap: 5px; align-items: center; }
 .detail-top { align-items: end; margin: 10px 0; }
-.detail-top h1 { margin: 5px 0; }
-.detail-top .pill { vertical-align: middle; letter-spacing: 0; }
-.detail-top p { font-size: 13px; color: var(--muted); }
 .detail-metrics { grid-template-columns: .84fr .85fr .9fr 1.25fr 1fr; }
 .factor-grid, .detail-grid { display: grid; gap: 7px; margin-top: 7px; }
 .factor-grid { grid-template-columns: 1fr 1fr; }
@@ -109,25 +104,22 @@ select { max-width: 140px; }
 .detail-grid .card + .card { margin-top: 7px; }
 .card table, .route { margin-top: 5px; }
 .steps td { white-space: nowrap; }
-.steps th { padding-block: 5px; }
-.steps small { display: block; color: var(--muted); font-size: 12px; font-weight: 460; }
-.net-formula { margin-top: 4px; }
+.steps th { padding-block: 10px; }
+.steps small { display: block; color: var(--muted); font-weight: 450; }
 .net-formula b, .net-formula strong { font: 700 21px Georgia, serif; }
 .sensitivity td, .sensitivity th { border: 2px solid var(--card); background: #f2ede5; }
-.sensitivity .loss { background: #f5e8df; }
 .chosen { outline: 2px solid var(--green); outline-offset: -3px; font-weight: 750; }
 @media (max-width: 1060px) {
   .proof-card, .metric { padding-inline: 6px; }
   .rankings th, .rankings td, .trials th, .trials td { padding-inline: 4px; }
+  .rankings td { padding-inline: 2px; }
   .rankings thead th, .rankings small { font-size: 10px; }
   .rankings small { max-width: 154px; overflow: hidden; text-overflow: ellipsis; }
-  .rankings td { padding-inline: 2px; }
 }
 @media (max-width: 750px) {
   .mast, .toolbar { flex-wrap: wrap; }
   .intro, .detail-top, .proof-top { display: block; }
-  .intro > p { text-align: left; }
   .metrics { grid-template-columns: 1fr 1fr; }
-  .proof, .detail-grid, .factor-grid { grid-template-columns: 1fr; }
+  .proof, .detail-grid, .factor-grid, .screen-grid { grid-template-columns: 1fr; }
   .scenario-fields { margin: 6px 0 0; }
 }

@@ -168,15 +168,13 @@
     return solveNormal(cholesky(normal), rhs);
   }
 
-  function oddsRegression(records, size, skip = -1) {
+  function oddsRegression(records, size) {
     const weights = new Float64Array(size);
     // Fisher scoring with a fixed exposure curve and ridge shrinkage.
     for (let iteration = 0; iteration < 20; iteration++) {
       const information = matrix(size);
       const gradient = new Float64Array(size);
-      for (let i = 0; i < records.length; i++) {
-        if (i === skip) continue;
-        const { x, y, exposed } = records[i];
+      for (const { x, y, exposed } of records) {
         const rate = sigmoid(dot(x, weights));
         const p = rate * exposed;
         const slope = rate * (1 - rate) * exposed;
@@ -212,9 +210,8 @@
     if (!terms.length || !rows.length) {
       return { ...spec, terms, weights: [mean(rows.map(p => target(p, kind)))] };
     }
-    const records = recordsOf(rows, spec, kind);
-    const size = spec.names.length;
-    const weights = kind === 'cap' ? leastSquares(records, size) : oddsRegression(records, size);
+    const regress = kind === 'cap' ? leastSquares : oddsRegression;
+    const weights = regress(recordsOf(rows, spec, kind), spec.names.length);
     return { ...spec, terms, weights };
   }
 
@@ -254,10 +251,11 @@
       const total = sum(records.map(r => r.y));
       return records.map(r => r.y - (total - r.y) / (records.length - 1));
     }
-    if (kind === 'odds') {
-      return records.map((r, i) => r.y - r.exposed * sigmoid(dot(r.x, oddsRegression(records, spec.names.length, i))));
-    }
-    return records.map(({ x, y }, i) => y - dot(x, leastSquares(records.filter((_, j) => i !== j), spec.names.length)));
+    const regress = kind === 'cap' ? leastSquares : oddsRegression;
+    return records.map(({ x, y, exposed }, i) => {
+      const score = dot(x, regress(records.filter((_, j) => i !== j), spec.names.length));
+      return y - (kind === 'cap' ? score : exposed * sigmoid(score));
+    });
   }
 
   function forwardErrors(splits, terms, kind) {
@@ -347,11 +345,10 @@
     return { comps, peers, cap, odds, capFit, oddsFit, draws, coefficients, audit: rangeAudit(comps) };
   }
 
-  function impliedValue(p, model, withBands = true) {
+  function impliedValue(p, model) {
     const launch = Math.exp(capLog(p, model.capFit));
     const odds = tokenOdds(p, model.oddsFit);
     const point = launch * odds.forward;
-    if (!withBands) return { launch, odds, point };
     const draws = sorted(model.draws.map(draw =>
       Math.exp(capLog(p, draw.cap) + draw.error) * tokenOdds(p, draw.odds).forward));
     return { launch, odds, point, bands: BANDS.map(q => quantile(draws, q)) };

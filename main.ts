@@ -47,6 +47,11 @@ const { watched, accounted, rankOk } = expected;
 if (!rankOk || watched !== snapshot.watchlist.length || accounted !== snapshot.protocols.length) {
   throw new Error('Board ranking, coverage or ledger assertion failed');
 }
+for (const { p, plan } of rows) {
+  if ((plan.gross > 0 && !plan.route.source) || plan.lowNet > plan.net) {
+    throw new Error(`Unsupported reward or inconsistent downside for ${p.slug}`);
+  }
+}
 
 mkdirSync(out, { recursive: true });
 const sourceBytes = publishTree(join(local, 'dashboard'), join(out, 'dashboard'));

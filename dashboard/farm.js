@@ -2,7 +2,8 @@
   'use strict';
 
   const radar = typeof module !== 'undefined' && module.exports ? require('./model.js') : root.Radar;
-  const DEFAULTS = { ticket: 5000, drop: 0.04, weeks: 12 };
+  const DEFAULTS = { ticket: 5000, weeks: 12 };
+  const QUOTE_DATE = '28 Nov 2026';
   const COST_OF_CAPITAL = 0.04;
   const HOURLY_BAR = 25;
   const round = usd => Math.round(usd * 100) / 100;
@@ -34,65 +35,85 @@
 
   const ROUTES = {
     tydro: {
-      chain: 'Ink', asset: 'USDC', venue: 'Tydro Markets · USDC reserve', source: 'forum.tydro.com/t/tydroinkpoints-incentives-renewals/21',
-      pool: 64.1e6, poolSource: 'Tydro Forum · Risk Stewards 2026-11-16',
-      mode: 'lend', check: 'Check Ink USDC cap headroom, available liquidity and the current USDC Supply campaign.',
-      monitor: 'Check TydroInkPoints and USDC utilization. Exit at 90%, on bad debt or if the supply campaign lapses.',
-      exit: 'Use Withdraw in the USDC reserve. Reconcile USDC and record final TydroInkPoints.',
+      chain: 'Ink', asset: 'USDC', venue: 'Tydro · USDC reserve', source: 'forum.tydro.com/t/tydroinkpoints-incentives-renewals/21',
+      evidence: '4.10% USDC interest + points proxy.', apy: 0.041, high: 0.041,
+      links: ['yields.llama.fi/chart/4d296741-940d-44c1-a729-f6bd1f330f6f', 'forum.tydro.com/t/risk-stewards-supply-and-borrow-cap-increases-2026-11-16/101', 'docs.morpho.org/learn/governance/morpho-token/'],
+      basis: '35k pts/wk × share of $64.1M. $/pt = Morpho’s 4.9% × implied mark ÷ (76,550 pts/wk × 52 assumed weeks). Assumes renewal and equal points. Low: APY −25%, points $0. High uses P75 mark.',
+      points: (ticket, days, value) => {
+        const points = 35000 * (days / 7) * ticket / (64.1e6 + ticket);
+        return [0, value.point, value.bands[2]].map(mark => points * 0.049 * mark / (76550 * 52));
+      },
+      mode: 'lend', check: 'Check USDC liquidity and points renewal.',
+      monitor: 'Exit at 90% USDC utilization, bad debt or a campaign lapse.',
     },
     curvance: {
-      chain: 'Monad', asset: 'USDC', venue: 'Curvance Markets · wsrUSD / USDC', source: 'app.curvance.com/market',
-      mode: 'lend', gate: 'Bytes payout unpriced', monitor: 'Watch the wsrUSD oracle and isolated reserve. Exit on stale pricing or 90% USDC utilization.',
+      chain: 'Monad', asset: 'USDC', venue: 'Curvance · wsrUSD / USDC', source: 'app.curvance.com/market',
+      evidence: '5.40% APY incl. 1.31% incentives.', apy: 0.054, low: 0.0409, high: 0.0607, claim: 2,
+      links: ['yields.llama.fi/chart/6ecbd541-f13e-5f59-93cf-7ba92ce3606e'], basis: 'Low strips incentives. High is the 30d mean. Bytes credit $0.',
+      exit: 'Withdraw USDC. Claim and sell the liquid incentive token.',
+      mode: 'lend', monitor: 'Watch wsrUSD pricing and USDC liquidity. Exit on stale oracle or 90% utilization.',
     },
     'steakhouse-financial': {
-      chain: 'Base', asset: 'USDC', venue: 'Morpho · Steakhouse High Yield Instant', source: 'app.steakhouse.financial/earn/8453/0xbeeff7ae5e00aae3db302e4b0d8c883810a58100',
-      mode: 'vault', monitor: 'Watch adapter reallocations and redeemable USDC. Exit below two tickets of idle liquidity.',
+      chain: 'Base', asset: 'USDC', venue: 'Morpho · Steakhouse Prime V1 (…83b2)', source: 'app.morpho.org/base/vault/0xBEEFE94c8aD530842bfE7d8B397938fFc1cb83b2',
+      evidence: '4.18% quoted APY net of vault fees.', apy: 0.0418,
+      mode: 'vault', monitor: 'Track cbBTC/cbETH. Exit below two tickets of idle USDC.',
+    },
+    gauntlet: {
+      chain: 'Base', asset: 'USDC', venue: 'Morpho · Gauntlet USDC Prime V2 (…56f0)', source: 'app.morpho.org/base/vault/0x050cE30b927Da55177A4914EC73480238BAD56f0',
+      evidence: '4.26% quoted net APY. 30d APY 5.13%.', apy: 0.0426, high: 0.0513,
+      mode: 'vault', monitor: 'Exit before forced adapter deallocation is needed.',
+    },
+    'hylo-protocol': {
+      chain: 'Solana', asset: 'USDC', venue: 'Loopscale · USDC Hylo', source: 'app.loopscale.com/vault/8Fm99pB76gWxfHRtY9Uoxn22tL5TNStarjNEwbZNBMM8',
+      evidence: '7.84% APY incl. 3.40% hyUSD rewards.', apy: 0.0784, low: 0.0444, high: 0.0837, claim: 2,
+      links: ['yields.llama.fi/chart/f6c96c60-e45a-5088-ac6d-2e48e20a7081'], basis: 'Low strips rewards. High is the 30d mean. XP credit $0.', mode: 'vault',
+      check: 'Check fees and idle USDC. Do not pledge shares.',
+      monitor: 'Exit before idle USDC falls below two tickets.',
+      exit: 'Redeem for USDC and track any queue. Claim and sell hyUSD rewards.',
+    },
+    'project-0': {
+      chain: 'Solana', asset: 'USDC', venue: 'Project 0 · USDC lending bank',
+      source: 'yields.llama.fi/chart/696684da-0982-4270-b7b7-bd9cd9c65687', links: ['docs.marginfi.com/protocol-overview/program-addresses'],
+      evidence: '5.82% USDC APY. 30d mean 8.63%.', apy: 0.0582, high: 0.0863,
+      mode: 'lend', check: 'Check P0 USDC cash and withdrawal caps.',
+      monitor: 'Exit below two tickets of available USDC or if APY falls below carry.',
     },
     axis: {
       chain: 'Ethereum', asset: 'USDT', venue: 'Curve · Axis USDx / USDT', source: 'axis.to/insights/Whats-Next-for-USDx-and-Coordinates',
-      mode: 'swap', gate: 'Coordinates payout unpriced',
-      monitor: 'Watch the USDx peg and Coordinates. Exit over 0.5% slippage or if eligibility ends.',
-    },
-    'tori-finance': {
-      chain: 'Ethereum', asset: 'trUSD', venue: 'Curve · Tori strUSD / trUSD', source: 'curve.finance/dex/ethereum/pools/',
-      mode: 'swap', gate: 'Funding-asset exit unverified',
+      evidence: '90-day Coordinates. Unpriced.', mode: 'swap', gate: 'Coordinates unpriced',
+      monitor: 'Exit on 50 bps slippage or loss of eligibility.',
     },
     onre: {
-      chain: 'Solana', asset: 'USDC', venue: 'OnRe · ONyc mint and redemption', source: 'docs.onre.finance/technical-resources/frequently-asked-questions',
-      mode: 'mint', gate: 'ONyc redemption gated',
-      monitor: 'Track ONyc NAV and the next redemption window.',
+      chain: 'Solana', asset: 'USDC', venue: 'Jupiter · USDC ↔ ONyc via Orca', source: 'core.api.onre.finance/data/live-apy',
+      evidence: '11.02% NAV APY. 1 point/ONyc/day.',
+      links: ['core.api.onre.finance/data/nav?includeApy', 'docs.onre.finance/onyc-in-defi/onre-points-program', 'www.onre.finance/blog/secondary-market-access-one-liquidity-hits-orca'],
+      apy: 0.1102, low: 0.10341567710532695, high: 0.1170323893316434,
+      basis: 'Annualized NAV quartiles: 465 overlapping 84d windows (May 2025–Nov 2026). Points $0 in low/base. Upside: old Orca LP terms (0.2% supply/$1M, 30% unlock at ~90d) × assumed ½ for 1× wallet vs 2× LP × P75 implied mark. Loss and exit tails excluded.',
+      points: (ticket, days, value) => [0, 0, value.bands[2] * 0.002 * 0.3 * 0.5 * ticket / 1e6 * Math.min(days / 90, 1)],
+      mode: 'swap', check: 'Check ONyc eligibility and Jupiter quotes (≤25 bps per leg).',
+      monitor: 'Track NAV, exit quote and points. Exit on NAV alert or sustained >0.5% discount.',
+      exit: 'Sell ONyc to USDC on Jupiter with minimum output.',
     },
     usdd: {
-      chain: 'Tron', asset: 'USDT', venue: 'USDD · Peg Stability Module', source: 'docs.usdd.io/user-guide/psm-peg-stability-module',
-      mode: 'mint', gate: 'USDD already circulates',
-      check: 'Quote both directions on Tron’s USDT PSM. Check USDT cash on hand.',
-      exit: 'Convert USDD to USDT only if the PSM reserve covers the exit.',
+      chain: 'Tron', asset: 'USDD', venue: 'JustLend V1 · jUSDD', source: 'app.justlend.org/marketDetailNew?jtokenAddress=TKFRELGGoRgiayhwJTNNLqCNjFoLBh3Mnf',
+      evidence: '3.96% mining APY paid in USDD.', apy: 0.0396,
+      mode: 'lend', claim: 1, check: 'Check jUSDD, mining epoch and usable cash.',
+      exit: 'Redeem jUSDD to USDD and claim the USDD mining rewards.',
     }
   };
 
   const PLAYS = {
-    lend: ['Supply USDC with zero debt', 'Check supply cap, oracle and withdrawable liquidity.',
-      'Exit at 90% utilization, bad debt or oracle pause.', 'Withdraw from the original reserve and reconcile USDC.'],
-    vault: ['Deposit and record vault shares', 'Check allocations, fees, idle cash and the exit queue.',
-      'Compare NAV and reserves. Exit if the queue exceeds 48 hours.', 'Redeem to the deposit asset and confirm receipt.'],
-    swap: ['Swap with a minimum output', 'Quote both legs. Require under 0.5% total slippage.',
-      'Exit on a 1% peg move or 0.5% quoted round-trip slippage.', 'Reverse the swap with minimum output set.'],
-    mint: ['Mint after verifying redemption', 'Check access, minimum lot and redeemable liquidity.',
-      'Exit if settlement terms tighten or liquidity falls.', 'Request redemption before the settlement cutoff.'],
-    inspect: ['Keep funds idle pending a qualifying route', 'Check entry minimums and participation terms.',
-      'Track access and settlement terms. Keep leverage at zero.', 'Rule out routes without a tested return to the funding asset.'],
+    lend: ['Supply without debt', 'Check cap, oracle and cash.', 'Exit at 90% utilization or oracle pause.', 'Withdraw from the same reserve.'],
+    vault: ['Deposit and record shares', 'Check fees and exit cash.', 'Exit if queue exceeds 48h.', 'Redeem shares.'],
+    swap: ['Swap with a minimum output', 'Quote both legs within 50 bps.', 'Exit on 1% peg move.', 'Reverse swap with a minimum output.'],
+    inspect: ['Keep funds idle', 'Check eligibility.', 'Verify payout.', 'Test exit first.'],
   };
 
   function routeOf(p) {
     const named = ROUTES[p.slug];
     if (named && p.chains.includes(named.chain)) return named;
     const chain = p.chains.find(name => Object.hasOwn(CHAINS, name)) || p.chains[0] || 'Unlisted';
-    const mode = /lend|collateral markets/i.test(p.category) ? 'lend'
-      : /curator|allocator|yield|^farm$/i.test(p.category) ? 'vault'
-      : /dexs|liquidity manager/i.test(p.category) ? 'swap'
-      : /rwa|stablecoin|^cdp/i.test(p.category) ? 'mint' : 'inspect';
-    const asset = /lend|vault|mint/.test(mode) ? 'candidate USDC' : 'published quote asset';
-    return { chain, asset, venue: p.name + ' on ' + chain, mode };
+    return { chain, asset: 'quote asset', venue: p.name, mode: 'inspect' };
   }
 
   function farmVerdict(net, lowNet, hourly) {
@@ -100,11 +121,19 @@
     return lowNet > 0 && hourly >= HOURLY_BAR ? 'FARM' : 'MARGINAL';
   }
 
+  function rewardCases(route, value, days) {
+    const base = route.apy || 0;
+    const apys = [route.low ?? base * 0.75, base, route.high ?? base * 1.25];
+    const at = (ticket, i, points = i) => ticket * ((1 + apys[i]) ** (days / radar.YEAR) - 1)
+      + (route.points?.(ticket, days, value)[points] || 0);
+    return { apys, at };
+  }
+
   function farmPlan(p, value, settings = DEFAULTS) {
     const route = routeOf(p);
     const [open, check, monitor, exit] = PLAYS[route.mode];
     const [gas, funding, approval, deposit, withdraw, revoke] = chainCost(route.chain);
-    const { ticket, drop, weeks } = settings;
+    const { ticket, weeks } = settings;
     const days = weeks * 7;
     const stressed = (p.change_7d ?? 0) <= -10;
     const stop = Math.round(p.tvl_usd * (stressed ? 0.88 : 0.80));
@@ -112,41 +141,38 @@
     const pilot = amount => Math.min(50, amount * 0.05);
     const swap = amount => Math.round(amount * slippage / 100);
     const carry = amount => Math.round(amount * COST_OF_CAPITAL * days / radar.YEAR * 100);
-    const fixed = funding + 2 * (approval + deposit + withdraw) + revoke;
+    const claim = (route.claim || 0) * deposit;
+    const fixed = funding + 2 * (approval + deposit + withdraw) + revoke + claim;
     const friction = amount => 2 * (swap(amount) + swap(pilot(amount)));
     const costAt = amount => (fixed + friction(amount) + carry(amount)) / 100;
-    const eligible = route.pool || 0;
-    const weight = Math.min(1, days / 84);
-    const grossAt = (amount, allocation, mark = value.point) =>
-      eligible ? mark * allocation * weight * amount / (eligible + amount) : 0;
-    const netAt = (amount, allocation, mark) => round(round(grossAt(amount, allocation, mark)) - costAt(amount));
+    const { apys, at } = rewardCases(route, value, days);
+    const netAt = (amount, i, points) => round(round(i < 0 ? 0 : at(amount, i, points)) - costAt(amount));
     const cost = costAt(ticket);
-    const gross = round(grossAt(ticket, drop));
-    const net = netAt(ticket, drop);
-    const lowNet = netAt(ticket, drop, value.bands[1]);
+    const gross = round(at(ticket, 1));
+    const net = netAt(ticket, 1);
+    const lowNet = netAt(ticket, 0);
     const exitAt = 'Day ' + days;
     const steps = [
       ['Day 0', 'Check access & exit', route.check || check, 8, 0],
-      ['Day 0', 'Fund on ' + route.chain, 'Stage ' + dollars(ticket) + ' in ' + route.asset + ' plus ' + gas + ' gas in a separate wallet.', 5, funding],
-      ['Day 0', approval ? 'Limit pilot approval' : 'Inspect the program', approval ? 'Match the spender to official docs. Approve the pilot only. Reject approvals from random links.' : 'Verify program ID and token accounts in official docs. Reject blind signatures.', 4, approval],
-      ['Day 0', 'Prove a round trip', 'Test ' + dollars(pilot(ticket)) + ' in and out at ' + route.venue + '. Check settlement and fees.', 9, deposit + withdraw + 2 * swap(pilot(ticket))],
-      ['After pilot', 'Open the position', open + ' at ' + route.venue + ' with ' + dollars(ticket) + ' in ' + route.asset + '.', 7, approval + deposit + swap(ticket)],
-      ['Weekly ×' + weeks, 'Check position and eligibility', route.monitor || monitor, 4 * weeks, 0],
-      ['Any day', 'Apply the TVL stop', 'Exit below ' + dollars(stop) + ' ' + p.name + ' TVL (' + (stressed ? '−12%' : '−20%') + ') or on a withdrawal pause.', 3, 0],
-      [exitAt, 'Exit to ' + route.asset, route.exit || exit, 7, withdraw + swap(ticket)],
-      [exitAt, 'Reconcile the wallet', 'Record balance and points. ' + (approval ? 'Revoke residual approval.' : 'Close only refundable accounts.'), 5, revoke],
-      ['Days 1–' + days, 'Capital carry', dollars(ticket) + ' at 4% annual opportunity cost.', 0, carry(ticket)],
+      ['Day 0', 'Fund on ' + route.chain, 'Stage ' + dollars(ticket) + ' ' + route.asset + ' plus ' + gas + ' gas.', 5, funding],
+      ['Day 0', 'Verify signatures', approval ? 'Verify spender. Approve only the pilot. Reject random links.' : 'Verify program ID and token accounts. Reject blind signatures.', 4, approval],
+      ['Day 0', 'Pilot', 'Test ' + dollars(pilot(ticket)) + ' in and out.', 9, deposit + withdraw + 2 * swap(pilot(ticket))],
+      ['After pilot', 'Open position', `${open} at ${route.venue} with ${dollars(ticket)} ${route.asset}.`, 7, approval + deposit + swap(ticket)],
+      ['Weekly ×' + weeks, 'Monitor', route.monitor || monitor, 4 * weeks, 0],
+      ['Any day', 'TVL stop', 'Exit below ' + dollars(stop) + ' ' + p.name + ' TVL (' + (stressed ? '−12%' : '−20%') + ') or if exits pause.', 3, 0],
+      [exitAt, 'Exit to ' + route.asset, route.exit || exit, 7 + 3 * (route.claim || 0), withdraw + swap(ticket) + claim],
+      [exitAt, 'Reconcile wallet', 'Record balance and points. ' + (approval ? 'Revoke approval.' : 'Close refundable accounts only.'), 5, revoke],
+      ['Days 1–' + days, 'Capital carry', dollars(ticket) + ' at 4% annual.', 0, carry(ticket)],
     ].map(([when, title, action, minutes, cents]) => ({ when, title, action, minutes, cents }));
     const minutes = steps.reduce((total, step) => total + step.minutes, 0);
     const ledger = steps.reduce((total, step) => total + step.cents, 0);
     const hourly = round(net * 60 / minutes);
     const verdict = farmVerdict(net, lowNet, hourly);
-    const reason = verdict === 'SKIP' ? eligible ? 'Costs meet or exceed payout' : route.gate || 'Reward route unverified'
+    const reason = verdict === 'SKIP' ? gross ? 'Costs meet or exceed payout' : route.gate || 'No verified payout quote'
       : lowNet <= 0 ? 'P25 at or below break-even' : hourly < HOURLY_BAR ? 'Below hourly hurdle' : 'Passes both hurdles';
     if (ledger !== Math.round(cost * 100)) throw new Error('Step cost mismatch for ' + p.slug);
-    return { verdict, reason, route, gas, steps, days, weight, minutes, cost, gasCost: fixed / 100,
-      execution: friction(ticket) / 100, carry: carry(ticket) / 100, gross, net, lowNet, hourly, eligible,
-      breakDrop: eligible ? cost / grossAt(ticket, 1, value.bands[1]) : null, netAt };
+    return { verdict, reason, route, gas, steps, days, minutes, cost, gasCost: fixed / 100,
+      execution: friction(ticket) / 100, carry: carry(ticket) / 100, gross, net, lowNet, hourly, apys, netAt };
   }
 
   function buildRadar(snapshot) {
@@ -164,9 +190,7 @@
       return {
         slug: p.slug, name: p.name, rank: row.rank, cohort: p.bucket,
         implied_value_usd: row.implied, token_status: 'no token recorded',
-        farm_steps: plan.steps.map((step, i) => step.when + ' · ' + step.title + '. '
-          + (!i ? plan.verdict + ' · ' + plan.reason + '. ' : '') + step.action
-          + ' Budget ' + cash(step.cents) + ' · ' + step.minutes + ' min active.'),
+        farm_steps: plan.steps.map((s, i) => `${s.when} · ${s.title}. ${i ? '' : `${plan.verdict} · ${plan.reason}. `}${s.action} ${cash(s.cents)} · ${s.minutes} min active.`),
       };
     }) };
     return { ledger, model, rows, board };
@@ -187,7 +211,7 @@
     };
   }
 
-  Object.assign(radar, { DEFAULTS, HOURLY_BAR, chainCost,
+  Object.assign(radar, { DEFAULTS, HOURLY_BAR, QUOTE_DATE, chainCost,
     farmPlan, farmVerdict, buildRadar, boardFacts });
   if (typeof module !== 'undefined' && module.exports) module.exports = radar;
 })(globalThis);
